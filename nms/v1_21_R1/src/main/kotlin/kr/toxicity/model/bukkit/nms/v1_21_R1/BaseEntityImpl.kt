@@ -15,6 +15,7 @@ import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.scores.PlayerTeam
 import org.bukkit.craftbukkit.entity.CraftEntity
 import org.bukkit.persistence.PersistentDataHolder
 import org.joml.Vector3f
@@ -25,7 +26,7 @@ internal data class BaseEntityImpl(
     private val delegate: CraftEntity
 ) : BaseBukkitEntity, PersistentDataHolder by delegate {
     override fun customName(): AdventureComponent? = handle().run {
-        if (this is ServerPlayer) (customName ?: name).asAdventure() else customName?.asAdventure()?.takeIf {
+        if (this is ServerPlayer) PlayerTeam.formatNameForTeam(team, customName ?: name).asAdventure() else customName?.asAdventure()?.takeIf {
             isCustomNameVisible
         }
     }
