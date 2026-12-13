@@ -9,6 +9,7 @@ package kr.toxicity.model.util
 import java.awt.image.BufferedImage
 import java.io.File
 import java.io.InputStream
+import java.nio.file.FileVisitOption
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.stream.Stream
@@ -34,7 +35,8 @@ fun File.fileTrees(): Stream<Path> = Files.find(
     Int.MAX_VALUE,
     { _, attr ->
         !attr.isDirectory
-    }
+    },
+    FileVisitOption.FOLLOW_LINKS
 )
 
 fun File.addResource(name: String) {

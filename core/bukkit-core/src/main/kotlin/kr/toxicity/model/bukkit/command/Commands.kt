@@ -210,7 +210,7 @@ fun startBukkitCommand() {
                 .required("entity", multipleEntitySelectorParser())
                 .optional("loop_type", enumParser(AnimationIterator.Type::class.java))
                 .optional("equipment", quotedStringParser())
-                .optional("skin", stringParser())
+                .optional("skin", quotedStringParser())
                 .optional("viewers", multipleEntitySelectorParser())
                 .handler(::playEntity)
         }
