@@ -20,6 +20,7 @@ import net.citizensnpcs.api.command.CommandContext
 import net.citizensnpcs.api.npc.NPC
 import org.bukkit.Bukkit
 import org.bukkit.command.CommandSender
+import java.util.UUID
 
 class LimbCommand {
     @Command(
@@ -46,7 +47,7 @@ class LimbCommand {
         val npcEntity = targetNpc.entity?.wrap() ?: return
         val skinProfile = skin?.let { value ->
             if (value.length > 16) runCatching {
-                ModelProfile.of(ModelProfileInfo.UNKNOWN, BetterModel.platform().profileManager().skin(value)).asUncompleted()
+                ModelProfile.of(ModelProfileInfo(UUID.nameUUIDFromBytes(value.toByteArray()), null), BetterModel.platform().profileManager().skin(value)).asUncompleted()
             }.getOrNull()
             else Bukkit.getPlayerExact(value)?.let { ModelProfile.of(it.wrap()).asUncompleted() }
                 ?: ModelProfile.of(Bukkit.getOfflinePlayer(value).wrap())

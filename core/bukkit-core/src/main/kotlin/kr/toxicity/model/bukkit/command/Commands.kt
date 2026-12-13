@@ -84,6 +84,7 @@ import org.incendo.cloud.suggestion.SuggestionProvider.blockingStrings
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.function.Supplier
+import java.util.UUID
 
 private val MODEL_SUGGESTION = blockingStrings<Audience> { _, _ -> BetterModel.modelKeys() }
 private val LIMB_SUGGESTION = blockingStrings<Audience> { _, _ -> BetterModel.limbKeys() }
@@ -564,7 +565,7 @@ private fun applyBody(tracker: EntityTracker, limb: ModelRenderer, animation: Bl
 // Resolves an explicit skin (online name, offline name, or base64 texture blob) to a profile,
 // plus a live entity to mirror equipment from when the skin is an online player.
 private fun resolveAppearance(skin: String): Pair<BaseEntity?, ModelProfile.Uncompleted> {
-    if (skin.length > 16) return null to ModelProfile.of(ModelProfileInfo.UNKNOWN, BetterModel.platform().profileManager().skin(skin)).asUncompleted()
+    if (skin.length > 16) return null to ModelProfile.of(ModelProfileInfo(UUID.nameUUIDFromBytes(skin.toByteArray()), null), BetterModel.platform().profileManager().skin(skin)).asUncompleted()
     Bukkit.getPlayerExact(skin)?.let {
         val base = BaseEntity.of(it.wrap())
         return base to (base as BasePlayer).profile().asUncompleted()
