@@ -89,7 +89,21 @@ import java.util.UUID
 private val MODEL_SUGGESTION = blockingStrings<Audience> { _, _ -> BetterModel.modelKeys() }
 private val LIMB_SUGGESTION = blockingStrings<Audience> { _, _ -> BetterModel.limbKeys() }
 private val playCreatedTrackers: MutableSet<Tracker> = Collections.synchronizedSet(Collections.newSetFromMap(IdentityHashMap()))
-private val playLocationTrackers: MutableSet<Tracker> = Collections.synchronizedSet(Collections.newSetFromMap(IdentityHashMap()))
+// Every detached play and the player who started it, null when the console did.
+private val playLocationTrackers: MutableMap<Tracker, UUID?> = Collections.synchronizedMap(IdentityHashMap())
+
+private fun Tracker.registerPlay(owner: UUID?) {
+    playLocationTrackers[this] = owner
+    handleCloseEvent { t, _ -> playLocationTrackers.remove(t) }
+}
+
+// A player reaches only the plays they started, the console every one.
+private fun Audience.reachablePlays(): List<Tracker> {
+    val owner = (this as? AudiencePlayer)?.sender?.uniqueId
+    return synchronized(playLocationTrackers) {
+        playLocationTrackers.mapNotNull { (tracker, starter) -> tracker.takeIf { owner == null || starter == owner } }
+    }
+}
 
 fun startBukkitCommand() {
     LegacyPaperCommandManager(
@@ -226,11 +240,11 @@ fun startBukkitCommand() {
         }
         create(
             "playstop",
-            "Removes detached play limbs (location or camera).",
+            "Removes your detached play limbs (location, camera or entity), or everyone's from the console.",
             "ps"
         ) {
-            optional("limb", stringParser(), blockingStrings { _, _ ->
-                synchronized(playLocationTrackers) { playLocationTrackers.map(Tracker::name).toSet() }
+            optional("limb", stringParser(), blockingStrings<Audience> { ctx, _ ->
+                ctx.sender().reachablePlays().map(Tracker::name).toSet()
             })
                 .handler(::playStop)
         }
@@ -462,8 +476,7 @@ private fun play(context: CommandContext<AudiencePlayer>) {
         val base = BaseEntity.of(player.wrap())
         val profile = (base as BasePlayer).profile()
         limb.create(location.wrap(), profile).run {
-            playLocationTrackers.add(this)
-            handleCloseEvent { t, _ -> playLocationTrackers.remove(t) }
+            registerPlay(player.uniqueId)
             player.server.onlinePlayers.forEach { spawn(it.wrap()) }
             equipment?.let { applyEquipment(it, base) }
             if (!animate(animation, AnimationModifier(0, 0, loopType), ::close)) close()
@@ -499,8 +512,7 @@ private fun playCamera(context: CommandContext<AudiencePlayer>) {
     val base = BaseEntity.of(player.wrap())
     val profile = (base as BasePlayer).profile()
     limb.getOrCreate(target.wrap(), profile, TrackerModifier.DEFAULT).run {
-        playLocationTrackers.add(this)
-        handleCloseEvent { t, _ -> playLocationTrackers.remove(t) }
+        registerPlay(player.uniqueId)
         equipment?.let { applyEquipment(it, base) }
         if (!animate(animation, AnimationModifier(0, 0, loopType), ::close)) close()
     }
@@ -525,8 +537,7 @@ private fun playEntity(context: CommandContext<Audience>) {
             val platformViewer = viewer.wrap()
             val tracker = limb.getOrCreate(target.wrap(), key, (viewerBase as BasePlayer).profile().asUncompleted(), TrackerModifier.DEFAULT) { t ->
                 t.markPlayerForSpawn(platformViewer)
-                playLocationTrackers.add(t)
-                t.handleCloseEvent { c, _ -> playLocationTrackers.remove(c) }
+                t.registerPlay(player?.uniqueId)
             }
             // The registry only pushes copies to viewers it already registered (refreshSpawn) or to
             // clients that newly receive the base entity (the AddEntity interceptor). A viewer of a
@@ -546,8 +557,7 @@ private fun playEntity(context: CommandContext<Audience>) {
             ?: casterBase?.let { it to (it as BasePlayer).profile().asUncompleted() }
             ?: return audience.warn("A non-player sender must give a skin or viewers.")
         val tracker = limb.getOrCreate(target.wrap(), limb.name(), appearance.second, TrackerModifier.DEFAULT) { t ->
-            playLocationTrackers.add(t)
-            t.handleCloseEvent { c, _ -> playLocationTrackers.remove(c) }
+            t.registerPlay(player?.uniqueId)
         }
         applyBody(tracker, limb, animation, loopType, equipment, appearance.first)
     }
@@ -591,7 +601,7 @@ private fun stop(context: CommandContext<AudiencePlayer>) {
     val animation = context.nullable<String>("animation")
     val targets = buildList<Tracker> {
         player.toTracker(limb.name())?.let { add(it) }
-        synchronized(playLocationTrackers) { playLocationTrackers.filterTo(this) { it.name() == limb.name() } }
+        audience.reachablePlays().filterTo(this) { it.name() == limb.name() }
     }
     if (targets.isEmpty()) return audience.warn("No active '${limb.name()}' model to stop.")
     val animations = animation?.let { listOf(it) } ?: limb.animations().keys.toList()
@@ -602,9 +612,7 @@ private fun stop(context: CommandContext<AudiencePlayer>) {
 private fun playStop(context: CommandContext<Audience>) {
     val audience = context.sender()
     val filter = context.nullable<String>("limb")
-    val targets = synchronized(playLocationTrackers) {
-        playLocationTrackers.filter { filter == null || it.name() == filter }
-    }
+    val targets = audience.reachablePlays().filter { filter == null || it.name() == filter }
     if (targets.isEmpty()) return audience.warn("No detached play limb to remove.")
     targets.forEach(Tracker::close)
     audience.info("Removed ${targets.size} detached play limb(s).")
